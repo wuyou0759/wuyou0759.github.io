@@ -8,6 +8,54 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:ital,wght@0,400;0,600;0,800;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../site.css">
+  <style>
+    h2 { font-size: 1.1rem; font-weight: 800; margin: 40px 0 8px; }
+    .menu { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 28px 0 16px; }
+    .menu details { position: relative; }
+    .menu summary { font-weight: 600; padding: 4px 0; }
+    .menu :focus-visible { outline: 1px solid var(--muted); outline-offset: 2px; }
+    .menu .on summary span { border-bottom: 2px solid var(--text); padding-bottom: 3px; }
+    .menu .list {
+      position: absolute; z-index: 1; top: 100%; left: 0; margin-top: 6px; padding: 6px 0;
+      background: var(--bg); border: 1px solid var(--text);
+    }
+    .menu button {
+      display: block; width: 100%; padding: 4px 32px 4px 16px; text-align: left; white-space: nowrap;
+      font: inherit; font-size: 15px; color: inherit; background: none; border: 0; cursor: pointer;
+    }
+    .menu button:hover { opacity: 0.6; }
+    .menu button[aria-pressed="true"] { font-weight: 800; }
+    .chart { position: relative; margin: 24px 0 16px; }
+    .chart svg { display: block; width: 100%; overflow: visible; }
+    .chart text { fill: var(--text); font-size: 13px; }
+    .chart .soft { opacity: 0.68; }
+    .chart .quad { font-size: 17px; font-weight: 800; opacity: 0.5; }
+    .chart .now { font-size: 15px; font-weight: 800; }
+    .chart .label { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+    @media (max-width: 480px) { .chart .quad { font-size: 14px; } .chart .now { font-size: 14px; } }
+    .chart .axis { stroke: var(--text); stroke-width: 1; opacity: 0.35; }
+    .chart .normal { fill: var(--text); opacity: 0.07; }
+    .chart .path { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
+    .chart .dot { fill: var(--bg); stroke: var(--text); stroke-width: 2; }
+    .chart .dot.last, .chart .dot.on { fill: var(--text); }
+    .chart .dot:focus { outline: none; }
+    .chart .pick { cursor: pointer; }
+    .tip {
+      position: absolute; pointer-events: none; white-space: nowrap;
+      background: var(--text); color: var(--bg);
+      font-size: 13px; line-height: 1.45; padding: 6px 10px;
+    }
+    .note, .data { font-size: 14px; }
+    .note { opacity: 0.8; }
+    ul.note { margin: 0; padding-left: 1.1em; }
+    .note li { margin-bottom: 0.5em; }
+    .note p { margin: 0 0 0.8em; }
+    summary { cursor: pointer; }
+    table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }
+    th, td { text-align: right; padding: 3px 0 3px 24px; font-weight: 400; }
+    th:first-child, td:first-child { text-align: left; padding-left: 0; }
+    thead th { font-weight: 600; }
+  </style>
   <!-- GoatCounter: private visitor analytics (no visible counter) -->
   <script data-goatcounter="https://wuyou0759.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </head>
@@ -15,6 +63,283 @@
   <main>
     <a class="byline" href="../index.html">← Home</a>
     <h1>Country inflation-growth quadrants</h1>
+
+    <div class="menu" id="menu"></div>
+    <p id="summary" aria-live="polite"></p>
+    <div class="chart" id="chart"></div>
+    <details class="data">
+      <summary>Data</summary>
+      <table id="table"><thead></thead><tbody></tbody></table>
+    </details>
+
+    <h2>Methodology</h2>
+    <ul class="note">
+      <li><b>Growth:</b> y-o-y change in real GDP, S.A.</li>
+      <li><b>Inflation:</b> y-o-y change in consumer prices, averaged over the quarter.</li>
+      <li><b>Position:</b> a z-score, meaning the quarter's rate minus its median over the previous <span class="years"></span> years, divided by the standard deviation (SD).</li>
+      <li><b>Outliers:</b> SD uses 10% winsorization at each end.</li>
+      <li><b>Shaded circle:</b> within <span id="normal"></span> SD (judgment call) of the center counts as normal.</li>
+      <li><b>Quadrants:</b> relative to each economy's own history, not its central bank's target. Slowdown therefore means below-normal growth and inflation, not a shrinking economy.</li>
+      <li><b>Sources:</b> <a href="https://data-explorer.oecd.org/">OECD</a>, <a href="https://data.imf.org/">IMF</a>, <a href="https://tablebuilder.singstat.gov.sg/">Singapore Department of Statistics</a>.</li>
+      <li><b>Updates:</b> checked daily, last updated <span id="updated"></span>.</li>
+    </ul>
+
+    <h2>Other approaches</h2>
+    <div class="note">
+      <p>Every inflation-growth quadrant has to decide what counts as "normal," and the ones I looked at before building this all make different tradeoffs depending on what they're actually trying to do.</p>
+      <p><b><a href="https://www.bridgewater.com/research-and-insights/the-all-weather-story">Bridgewater</a></b> compares growth and inflation against what markets already expect. That makes sense if you're trying to build a portfolio that holds up without predicting what comes next (surprises are what move prices, not levels). However, that surprise tells you nothing about where you actually are. If markets are pricing in deflation and inflation comes in at 1%, that's an upside surprise, even though 1% is hardly an inflationary regime.</p>
+      <p><b><a href="https://www.aqr.com/-/media/AQR/Documents/Journal-Articles/JPM-Exploring-Macro-Economic-Sensitivities.pdf">AQR</a></b> is closer to what I wanted statistically: it uses z-scores and splits high from low at the median so recessions and inflation spikes don't blow up the mean. I ended up borrowing the median split. Still, AQR mixes forecast surprises into its scores and only covers the US over a fixed 1972-2013 sample.</p>
+      <p><b><a href="https://www.tacticalassetallocation.com/macro/?view=dashboard&amp;sub=regimes">Tactical Asset Allocation</a></b> is the closest to mine, since it also places the US today. It scores growth against the past 15 years, but only compares inflation against six months ago. In Nov 2026 that put the US in borderline Goldilocks because inflation was coming down, even though CPI was still 3.7%.</p>
+    </div>
+
+    <h2>Why I did it this way</h2>
+    <div class="note">
+      <p>I wanted to answer a simpler question: where is each economy right now relative to what it's used to? That points to levels, not surprises or six-month direction.</p>
+      <p>My first pass used a five-year average, which fell apart pretty quickly. The 2022 inflation spike dragged the mean up so far that in Q3 2026 the US, euro area, and Japan all came out in slowdown, with US inflation at 3.5% somehow counting as low.</p>
+      <p>Switching to a five-year median fixed the outlier problem in theory, except US inflation had been above 3% in 13 of those 20 quarters anyway. Pushing the lookback out to ten years brings the calmer pre-2022 years back into the sample and pulls the US median down from 3.4% to 2.7%.</p>
+    </div>
   </main>
+
+  <script>
+    // The figures are in data.json, which scripts/update_quadrants.py rewrites when new ones are published.
+    const GROUPS = {
+      "G7": ["United States", "Japan", "Germany", "United Kingdom", "France", "Italy", "Canada"],
+      "Asia ex-Japan": ["South Korea", "China", "India", "Indonesia", "Singapore"],
+    };
+    const ALSO = { "G7": ["Euro area"] }; // in the menu, but not a dot in the group view
+    const WINDOW = 40; // quarters in the comparison window (40 = ten years)
+    const TAIL = 0.1;  // share of quarters pulled in at each end (winsorizing)
+    const NORMAL = 0.5; // radius of the shaded "normal" circle, in standard deviations
+    const SHOWN = 8;   // quarters of history to draw
+    const YEARS = { 12: "three", 20: "five", 28: "seven", 40: "ten" }[WINDOW];
+
+    const $ = id => document.getElementById(id);
+    const num = v => (v + Math.sign(v) * 1e-9).toFixed(1).replace("-", "−");
+    const pct = v => num(v) + "%";
+    const sd = v => (Math.abs(v) < 0.05 ? "0.0" : (v > 0 ? "+" : "") + num(v));
+    const versus = v => Math.abs(v) < 0.05 ? "in line with" : v > 0 ? "above" : "below";
+
+    // Compare quarter n with the WINDOW quarters before it: their median, and the z-score.
+    const score = (series, n) => {
+      const past = series.slice(n - WINDOW, n).sort((a, b) => a - b);
+      const mid = (past[WINDOW / 2 - 1] + past[WINDOW / 2]) / 2;
+      const cut = Math.round(WINDOW * TAIL), low = past[cut], high = past[WINDOW - 1 - cut];
+      const kept = past.map(v => Math.min(Math.max(v, low), high));
+      const avg = kept.reduce((a, b) => a + b) / WINDOW;
+      const dev = Math.sqrt(kept.reduce((a, b) => a + (b - avg) ** 2, 0) / (WINDOW - 1));
+      return { mid, z: (series[n] - mid) / dev };
+    };
+
+    // Each point: rates (g, i), their window medians (g0, i0), and the z-scores (dx, dy).
+    const history = (name, { growth, inflation }, start) => growth.map((g, n) => {
+      if (n < growth.length - SHOWN) return null;
+      const a = score(growth, n), b = score(inflation, n);
+      const q = `Q${n % 4 + 1} ${start + Math.floor(n / 4)}`;
+      return { name, q, g, i: inflation[n], g0: a.mid, i0: b.mid, dx: a.z, dy: b.z };
+    }).filter(Boolean);
+    const HISTORY = {};
+    const latest = name => HISTORY[name][HISTORY[name].length - 1];
+
+    const box = $("chart");
+    let group = Object.keys(GROUPS)[0], name = ""; // no name: show the whole group
+    const tip = document.createElement("div");
+    tip.className = "tip";
+
+    // One drop-down per group: "All" shows the group, a name shows that economy's history.
+    const MENUS = Object.keys(GROUPS).map(g => {
+      const menu = document.createElement("details"), title = document.createElement("summary");
+      const text = document.createElement("span"), list = document.createElement("div");
+      list.className = "list";
+      ["", ...GROUPS[g], ...(ALSO[g] || [])].forEach(n => {
+        const el = document.createElement("button");
+        el.type = "button";
+        el.value = n;
+        el.textContent = n || "All";
+        el.addEventListener("click", () => { select(g, n); menu.open = false; title.focus(); });
+        list.append(el);
+      });
+      title.append(text);
+      title.addEventListener("click", () => { if (g !== group) select(g, ""); }); // opening a group also shows it
+      menu.name = "menu"; // only one open at a time
+      menu.append(title, list);
+      $("menu").append(menu);
+      return { g, menu, text, list };
+    });
+    const closeMenus = () => MENUS.forEach(m => { m.menu.open = false; });
+    document.addEventListener("click", e => { if (!e.target.closest(".menu details")) closeMenus(); });
+    document.addEventListener("keydown", e => {
+      const open = MENUS.find(m => m.menu.open);
+      if (e.key === "Escape" && open) { closeMenus(); open.menu.firstChild.focus(); }
+    });
+
+    function select(g, n) {
+      const fromChart = box.contains(document.activeElement);
+      group = g;
+      name = n;
+      MENUS.forEach(m => {
+        const on = m.g === g;
+        m.menu.className = on ? "on" : "";
+        m.text.textContent = on && n ? `${g}: ${n}` : m.g;
+        [...m.list.children].forEach(el => el.setAttribute("aria-pressed", on && el.value === n));
+        if (on && fromChart) m.menu.firstChild.focus(); // the dot that was used is about to be redrawn
+      });
+      describe();
+      draw();
+    }
+
+    function draw() {
+      const pts = name ? HISTORY[name] : GROUPS[group].map(latest);
+      const isBig = p => !name || p === latest(name);
+      const reach = Math.max(...pts.flatMap(p => [Math.abs(p.dx), Math.abs(p.dy)]));
+      const limit = Math.max(1.5, Math.ceil(reach + 0.1 - 0.5) + 0.5); // 1.5, 2.5, 3.5 ...
+
+      const W = box.clientWidth, H = Math.round(Math.min(W, 540)), top = 26, bottom = 26;
+      const unit = (H - top - bottom) / (2 * limit); // pixels per standard deviation, the same on both axes
+      const x = v => W / 2 + v * unit;
+      const y = v => top + (limit - v) * unit;
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const add = (tag, attrs, text) => {
+        const el = document.createElementNS(svg.namespaceURI, tag);
+        for (const k in attrs) el.setAttribute(k, attrs[k]);
+        if (text) el.textContent = text;
+        return svg.appendChild(el);
+      };
+      svg.setAttribute("height", H);
+      svg.setAttribute("role", "group");
+      svg.setAttribute("aria-label", (name || group) + " inflation-growth quadrants");
+      tip.hidden = true;
+      box.replaceChildren(svg, tip);
+
+      // Normal range
+      add("circle", { class: "normal", cx: x(0), cy: y(0), r: NORMAL * unit });
+      add("text", { class: "soft", x: x(NORMAL * 0.71) + 5, y: y(-NORMAL * 0.71) + 12 }, "Normal");
+
+      // Axes
+      add("line", { class: "axis", x1: 0, x2: W, y1: y(0), y2: y(0) });
+      add("line", { class: "axis", x1: x(0), x2: x(0), y1: top, y2: H - bottom });
+      add("text", { x: x(0), y: 14, "text-anchor": "middle" }, "High inflation");
+      add("text", { x: x(0), y: H - 8, "text-anchor": "middle" }, "Low inflation");
+      add("text", { x: 0, y: y(0) - 8 }, "Low growth");
+      add("text", { x: W, y: y(0) - 8, "text-anchor": "end" }, "High growth");
+      for (let v = -Math.floor(limit); v < limit; v++) {
+        if (!v) continue;
+        const t = (v > 0 ? "+" : "−") + Math.abs(v);
+        add("line", { class: "axis", x1: x(v), x2: x(v), y1: y(0) - 3, y2: y(0) + 3 });
+        add("line", { class: "axis", x1: x(0) - 3, x2: x(0) + 3, y1: y(v), y2: y(v) });
+        add("text", { class: "soft", x: x(v), y: y(0) + 18, "text-anchor": "middle" }, t);
+        const covered = pts.some(p => Math.abs(x(p.dx) - x(0) + 16) < 18 && Math.abs(y(p.dy) - y(v)) < 14);
+        if (!covered) add("text", { class: "soft", x: x(0) - 9, y: y(v) + 4, "text-anchor": "end" }, t);
+      }
+
+      // Quadrant names, in the outer corners
+      add("text", { class: "quad", x: 0, y: top + 18 }, "Stagflation");
+      add("text", { class: "quad", x: W, y: top + 18, "text-anchor": "end" }, "Reflation");
+      add("text", { class: "quad", x: 0, y: H - bottom - 8 }, "Slowdown");
+      add("text", { class: "quad", x: W, y: H - bottom - 8, "text-anchor": "end" }, "Goldilocks");
+
+      // History line and dots
+      if (name) add("polyline", { class: "path", points: pts.map(p => `${x(p.dx)},${y(p.dy)}`).join(" ") });
+      const dots = pts.map(p => add("circle", {
+        class: (isBig(p) ? "dot last" : "dot") + (name ? "" : " pick"), cx: x(p.dx), cy: y(p.dy), r: isBig(p) ? 7 : 4,
+        tabindex: 0, role: name ? "img" : "button", "aria-label": `${p.name}, ${p.q}: growth ${pct(p.g)}, inflation ${pct(p.i)}`,
+      }));
+
+      // Put a label on whichever side of its dot covers the least
+      const place = ({ p, el }) => {
+        const gap = isBig(p) ? 13 : 10, px = x(p.dx), py = y(p.dy);
+        const taken = [...svg.querySelectorAll("text")].filter(t => t !== el).map(t => t.getBBox());
+        const { width: w, height: h } = el.getBBox();
+        let best;
+        [[px + gap, py - h / 2], [px - gap - w, py - h / 2], [px - w / 2, py - gap - h], [px - w / 2, py + gap]].forEach(([l, t]) => {
+          const inside = (a, b) => a > l - 3 && a < l + w + 3 && b > t && b < t + h;
+          let cost = l < 0 || l + w > W ? 1000 : 0;
+          taken.forEach(r => { if (l < r.x + r.width + 3 && l + w + 3 > r.x && t < r.y + r.height && t + h > r.y) cost += 100; });
+          if (inside(px, y(0)) || Math.abs(t + h / 2 - y(0)) < h / 2) cost += 30;
+          if (x(0) > l && x(0) < l + w) cost += 30;
+          pts.forEach((a, n) => {
+            const ax = x(a.dx), ay = y(a.dy), r = isBig(a) ? 9 : 6;
+            if (a !== p && ax + r > l && ax - r < l + w && ay + r > t && ay - r < t + h) cost += 50;
+            const b = name && pts[n + 1];
+            if (b) for (let k = 0; k <= 1; k += 0.02) if (inside(x(a.dx + (b.dx - a.dx) * k), y(a.dy + (b.dy - a.dy) * k))) cost += 2;
+          });
+          if (!best || cost < best.cost) best = { cost, l, t };
+        });
+        el.setAttribute("x", best.l);
+        el.setAttribute("y", best.t + h * 0.77);
+      };
+      const labels = (name ? [[latest(name), latest(name).q, "now"], [pts[0], pts[0].q, "soft"]] : pts.map(p => [p, p.name, "now"]))
+        .map(([p, text, cls]) => ({ p, el: add("text", { class: "label " + cls, x: x(p.dx), y: y(p.dy) }, text) }));
+      for (let pass = 0; pass < 4; pass++) labels.forEach(place); // repeat, so each label can make room for the others
+
+      // Hover, tap or tab: show the numbers for the nearest dot
+      const hide = () => { tip.hidden = true; dots.forEach(d => d.classList.remove("on")); };
+      const show = n => {
+        const p = pts[n];
+        hide();
+        dots[n].classList.add("on");
+        tip.replaceChildren(...[name ? p.q : `${p.name}, ${p.q}`, `Growth ${pct(p.g)} (${sd(p.dx)} SD)`, `Inflation ${pct(p.i)} (${sd(p.dy)} SD)`].map(t => {
+          const line = document.createElement("div");
+          line.textContent = t;
+          return line;
+        }));
+        tip.hidden = false;
+        const px = x(p.dx), left = px + 14 + tip.offsetWidth > W ? px - 14 - tip.offsetWidth : px + 14;
+        tip.style.left = Math.max(0, left) + "px";
+        tip.style.top = y(p.dy) - tip.offsetHeight / 2 + "px";
+      };
+      const nearest = (e, reach) => {
+        const r = svg.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+        let best = -1, dist = reach;
+        pts.forEach((p, n) => {
+          const d = Math.hypot(x(p.dx) - mx, y(p.dy) - my);
+          if (d < dist) { dist = d; best = n; }
+        });
+        return best;
+      };
+      const pick = e => { const n = nearest(e, 40); n < 0 ? hide() : show(n); };
+      svg.addEventListener("pointermove", pick);
+      svg.addEventListener("pointerdown", pick);
+      svg.addEventListener("pointerleave", hide);
+      if (!name) {
+        // Click or tap a dot, or press Enter on it, to open that economy's history
+        svg.addEventListener("click", e => { const n = nearest(e, 20); if (n >= 0) select(group, pts[n].name); });
+        dots.forEach((d, n) => d.addEventListener("keydown", e => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(group, pts[n].name); }
+        }));
+      }
+      dots.forEach((d, n) => { d.addEventListener("focus", () => show(n)); d.addEventListener("blur", hide); });
+    }
+
+    function describe() {
+      const rows = name ? HISTORY[name].slice().reverse() : GROUPS[group].map(latest);
+      const p = rows[0];
+      $("summary").textContent = name
+        ? `${p.q}: growth is ${pct(p.g)}, ${versus(p.dx)} its ${YEARS}-year median of ${pct(p.g0)}. Inflation is ${pct(p.i)}, ${versus(p.dy)} its median of ${pct(p.i0)}.`
+        : `Each economy in its latest quarter, against its own past ${YEARS} years.`;
+
+      const fill = (section, tag, lines) => section.replaceChildren(...lines.map(cells => {
+        const tr = document.createElement("tr");
+        cells.forEach(t => { const c = document.createElement(tag); c.textContent = t; tr.append(c); });
+        return tr;
+      }));
+      fill($("table").tHead, "th", [[name ? "Quarter" : "Country", "Growth (SD)", "Inflation (SD)"]]);
+      fill($("table").tBodies[0], "td", rows.map(r => [name ? r.q : `${r.name}, ${r.q}`, `${pct(r.g)} (${sd(r.dx)})`, `${pct(r.i)} (${sd(r.dy)})`]));
+    }
+
+    document.querySelectorAll(".years").forEach(el => { el.textContent = YEARS; });
+    $("normal").textContent = NORMAL;
+
+    fetch("data.json", { cache: "no-cache" }).then(r => {
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }).then(data => {
+      Object.entries(data.economies).forEach(([n, e]) => { HISTORY[n] = history(n, e, data.start); });
+      $("updated").textContent = new Date(data.updated + "T00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+      select(group, name);
+      let width = box.clientWidth;
+      new ResizeObserver(() => { if (box.clientWidth !== width) { width = box.clientWidth; draw(); } }).observe(box);
+      document.fonts.ready.then(draw); // label sizes change once the web font arrives
+    }).catch(() => { $("summary").textContent = "The figures couldn't be loaded. Please refresh the page."; });
+  </script>
 </body>
 </html>

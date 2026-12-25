@@ -1,0 +1,70 @@
+# Checks for new figures every day and publishes the site.
+# Needs Settings > Pages > Source set to "GitHub Actions".
+name: Update and publish
+
+on:
+  schedule:
+    - cron: "17 14 * * *" # every day at 14:17 UTC
+  push:
+    branches: [main]
+  workflow_dispatch: # the "Run workflow" button on the Actions tab
+    inputs:
+      accept:
+        description: Accept changes the safety check flagged
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # save new figures to the repository
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Check for new figures
+        id: figures
+        if: github.event_name != 'push'
+        continue-on-error: true # publish the economies that worked, then report the problem below
+        run: python3 scripts/update_quadrants.py ${{ inputs.accept && '--accept' || '' }}
+
+      - name: Save new figures
+        id: save
+        run: |
+          git add inflation-growth/data.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update quadrant data"
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      # Publish after a push, a manual run, or a daily check that found something new.
+      - uses: actions/configure-pages@v6
+        if: github.event_name != 'schedule' || steps.save.outputs.changed == 'true'
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'schedule' || steps.save.outputs.changed == 'true'
+        with:
+          path: .
+      - uses: actions/deploy-pages@v5
+        id: deployment
+        if: github.event_name != 'schedule' || steps.save.outputs.changed == 'true'
+
+      - name: Report a failed check
+        if: steps.figures.outcome == 'failure'
+        run: |
+          echo "::error::Some figures could not be updated. See the 'Check for new figures' step."
+          exit 1
